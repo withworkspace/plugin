@@ -1390,6 +1390,39 @@ func TestRefsFollowConfig(t *testing.T) {
 	}
 }
 
+// A kind names the plugin's own commands that say more of one of its
+// things than ws shows: ws is told each with what it adds, and one that
+// isn't a command of the plugin's is a mistake in the plugin, said as it
+// starts.
+func TestARefSaysWhatSaysMoreOfItsThings(t *testing.T) {
+	declare := func(more func(r *plugin.Ref)) func(p *plugin.Plugin) {
+		return func(p *plugin.Plugin) {
+			p.Command("show", "One issue", func(c *plugin.Call) error { return nil }).Args("KEY")
+			more(p.Ref("issue", "Issue").Prefix("RAM-"))
+		}
+	}
+	ws := plugintest.New(t, nil, declare(func(r *plugin.Ref) {
+		r.More("show {ref}", "its children, its labels, and what it's linked to")
+	}))
+	refs := ws.Registration().Refs
+	if len(refs) != 1 || len(refs[0].More) != 1 || refs[0].More[0] != (protocol.More{Command: "show {ref}", Says: "its children, its labels, and what it's linked to"}) {
+		t.Errorf("what ws is told says more: %+v", refs)
+	}
+
+	for why, more := range map[string]func(r *plugin.Ref){
+		`"history" isn't one of the plugin's commands`: func(r *plugin.Ref) { r.More("history --key {ref}", "what's changed on it") },
+		"where its name goes":                          func(r *plugin.Ref) { r.More("show", "the rest") },
+	} {
+		ws, err := plugintest.Start(fstest.MapFS{}, declare(more))
+		if err == nil {
+			ws.Close()
+			t.Errorf("a plugin started, want it to say %q", why)
+		} else if !strings.Contains(err.Error(), why) {
+			t.Errorf("a plugin didn't start, and didn't say why (%q): %v", why, err)
+		}
+	}
+}
+
 // A plugin tells ws of its things, so ws has them without asking: all of
 // a kind at once (what's gone is forgotten), or some.
 func TestAPluginTellsWSOfItsThings(t *testing.T) {

@@ -275,6 +275,29 @@ test("a declaration that's wrong is said at initialize", async () => {
   c.close();
 });
 
+test("a kind's own commands that say more of a thing: ws is told them, and one that isn't a command is said", async () => {
+  const p = new Plugin();
+  p.command("show", "One visit", () => {});
+  p.ref("visit", "Visit").prefix("V-").more("show {ref}", "who was there");
+  const c = await connect(p);
+  const reg = (await c.ws.call("initialize", init())).registration!;
+  assert.deepEqual(reg.refs![0]!.more, [{ command: "show {ref}", says: "who was there" }]);
+  c.close();
+
+  for (const [command, why] of [
+    ["history {ref}", /"history" isn't one of the plugin's commands/],
+    ["show", /where its name goes, once/],
+    ["show {ref} $(id)", /can't have its word "\$\(id\)"/],
+  ] as const) {
+    const bad = new Plugin();
+    bad.command("show", "One visit", () => {});
+    bad.ref("visit", "Visit").prefix("V-").more(command, "who was there");
+    const cb = await connect(bad);
+    await assert.rejects(cb.ws.call("initialize", init()), (e: RPCError) => why.test(e.message));
+    cb.close();
+  }
+});
+
 async function until(ok: () => boolean, ms = 2000) {
   const end = Date.now() + ms;
   while (!ok()) {

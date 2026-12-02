@@ -1,7 +1,7 @@
 // What the protocol's types are held to, as the Go kit's protocol/rules.go
 // holds them: version choice, and what makes a registration sound.
 
-import type { Action, InitializeParams, Ref } from "./protocol.gen.ts";
+import type { Action, InitializeParams, More, Ref } from "./protocol.gen.ts";
 import { FieldKey, FieldState, FieldTitle, RefPlaceholder, TailNumber } from "./protocol.gen.ts";
 
 /**
@@ -92,7 +92,47 @@ export function refProblem(r: Ref): string {
   for (const [where, blocks] of Object.entries(r.views ?? {})) {
     for (const b of blocks) if (!has.has(b.field)) return `its view ${where} shows "${b.field}", which isn't one of its fields`;
   }
-  return actionsProblem(r.actions ?? []);
+  return moreProblem(r.more ?? []) || actionsProblem(r.actions ?? []);
+}
+
+/** How many commands a kind may say more of its things with, and how long what one adds may be said in. */
+export const MoreMax = 3;
+export const MoreSaysMax = 120;
+
+const moreWord = /^-{0,2}[A-Za-z0-9][A-Za-z0-9._=:/-]{0,59}$/;
+const moreRuns = /^[a-z][a-z0-9-]{0,39}$/;
+
+/** Which of the plugin's commands one runs: its command's first word. */
+export const moreRunsCommand = (m: More) => m.command.split(" ")[0] ?? "";
+
+/**
+ * What's wrong with what a kind says more of its things with, or "". ws
+ * writes each under what it shows of a thing, as its own words: so a
+ * command is words alone, and what it adds is a line.
+ */
+export function moreProblem(more: readonly More[]): string {
+  if (more.length > MoreMax) return `it says more of a thing with ${more.length} commands: more than ${MoreMax} commands is a list nobody reads`;
+  const seen = new Set<string>();
+  for (const m of more) {
+    const words = m.command.split(" ");
+    const about = `its command "${m.command}", which says more of a thing,`;
+    if (m.command === "") return "one of what says more of a thing has no command";
+    if (words.includes("")) return `${about} must be words with one space between`;
+    if (!moreRuns.test(words[0]!)) return `${about} starts with "${words[0]}": its first word is one of the plugin's commands (show ${RefPlaceholder})`;
+    if (seen.has(m.command)) return `${about} is there twice`;
+    seen.add(m.command);
+    let names = 0;
+    for (const w of words.slice(1)) {
+      if (w === RefPlaceholder) names++;
+      else if (!moreWord.test(w)) return `${about} can't have its word "${w}": each is letters, digits and ._=:/- alone, or ${RefPlaceholder}`;
+    }
+    const says = m.says.trim();
+    if (names !== 1) return `${about} must have ${RefPlaceholder} where its name goes, once`;
+    if (says === "") return `its command "${m.command}" says nothing of what it adds`;
+    if (/[\n\r]/.test(m.says)) return `what its command "${m.command}" adds must be a line of its own, with no line break`;
+    if ([...says].length > MoreSaysMax) return `what its command "${m.command}" adds is ${[...says].length} characters: at most ${MoreSaysMax}`;
+  }
+  return "";
 }
 
 const count = (s: string, sub: string) => s.split(sub).length - 1;

@@ -41,7 +41,7 @@ import {
   MethodViewLooking,
 } from "./protocol.gen.ts";
 import { Conn, methodNotFound, RPCError, Then } from "./rpc.ts";
-import { actionsProblem, choose, offered, refProblem, Versions } from "./rules.ts";
+import { actionsProblem, choose, moreRunsCommand, offered, refProblem, Versions } from "./rules.ts";
 import { Config } from "./config.ts";
 import { Call, Command, ExitError, help, helpFor, isHelp, UsageError } from "./command.ts";
 import { Act, Action, runAct } from "./action.ts";
@@ -351,6 +351,15 @@ export class Plugin {
     for (const r of this.refs) {
       const problem = refProblem(r.spec);
       if (problem) this.errors.push(`the ref "${r.spec.kind}": ${problem}`);
+      // What says more of a thing is a command that's there to run.
+      else {
+        for (const m of r.spec.more ?? []) {
+          const runs = moreRunsCommand(m);
+          if (!this.commands.some((c) => c.name === runs)) {
+            this.errors.push(`the ref "${r.spec.kind}": its command "${m.command}", which says more of a thing, runs "${runs}", and "${runs}" isn't one of the plugin's commands`);
+          }
+        }
+      }
     }
     for (const a of this.actions) if (!a.fn) this.errors.push(`the action "${a.spec.id}" has nothing that does it`);
     const problem = actionsProblem(this.actions.map((a) => a.spec));

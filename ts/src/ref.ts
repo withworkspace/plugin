@@ -112,6 +112,18 @@ export class Ref {
     return this;
   }
 
+  /**
+   * One of the plugin's own commands that says more of one of its things
+   * than ws show does, and what it adds, in a few words. command is the
+   * words after the plugin's own (ws jira), with {ref} where the thing's
+   * name goes: more("show {ref}", "its children and its labels"). ws writes
+   * it, with the name in place, under what it shows of a thing.
+   */
+  more(command: string, says: string): this {
+    (this.spec.more ??= []).push({ command, says });
+    return this;
+  }
+
   /** One thing as the plugin has it now, by its name: throw NotFoundError for none. */
   show(fn: (a: Asked, signal: AbortSignal) => Thing | Promise<Thing>): this {
     this.showFn = fn;

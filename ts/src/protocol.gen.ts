@@ -320,6 +320,34 @@ export interface Ref {
    * ws from before it leaves it out.
    */
   remote?: Remote;
+  /**
+   * More is what says more of one than ws shows of it (ws show RAM-123):
+   * commands of the plugin's own, each with what it adds. ws names them under
+   * what it shows, with the thing's name in place, so whoever reads one there
+   * knows where the rest is. An addition to version 1: a ws from before it
+   * names none.
+   */
+  more?: More[];
+}
+
+/**
+ * More is one of the plugin's own commands that says more of a thing than ws
+ * shows of it: ws jira show RAM-123, an issue's children and labels.
+ */
+export interface More {
+  /**
+   * Command is the command, as the words after the plugin's own (ws jira): show
+   * {ref}. Its first word is one of the plugin's commands, and RefPlaceholder,
+   * once, a word of its own, is where the thing's name goes. Each word is
+   * letters, digits and ._=:/- alone: nothing a shell reads as anything but a
+   * word.
+   */
+  command: string;
+  /**
+   * Says is what it adds, in a few words, as ws writes it beside the command:
+   * its children, its labels, and what it's linked to.
+   */
+  says: string;
 }
 
 /**
@@ -480,7 +508,10 @@ export const BlockField = "field";
 export const BlockMarkdown = "markdown";
 export type BlockKind = typeof BlockTitle | typeof BlockSubtitle | typeof BlockBadge | typeof BlockField | typeof BlockMarkdown;
 
-/** RefPlaceholder is where a thing's name goes in a Ref's Address and Path. */
+/**
+ * RefPlaceholder is where a thing's name goes in a Ref's Address and Path, and
+ * in the Command of its More.
+ */
 export const RefPlaceholder = "{ref}";
 
 // The tails of a name: what follows its prefix.
