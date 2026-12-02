@@ -245,6 +245,27 @@ func (r *Ref) Action(id, title string, fn func(a *Act) error) *Ref {
 	return r
 }
 
+// More names one of the plugin's own commands that says more of one of
+// this kind's things than ws show does, and what it adds, in a few words.
+// command is the words after the plugin's own (ws jira), with {ref} where
+// the thing's name goes; ws writes it, with the name in place, under what
+// it shows of a thing, so whoever read that knows where the rest is:
+//
+//	issue.More("show {ref}", "its children, its labels, and what it's linked to")
+//
+// is, under ws show RAM-123,
+//
+//	ws jira show RAM-123  its children, its labels, and what it's linked to
+//
+// It's for what ws show hasn't: a kind whose fields say all there is needs
+// none. Its first word is a command the plugin declares, and the rest are
+// plain words (a flag, a value): ws refuses anything a shell would read as
+// more than that. Three at most.
+func (r *Ref) More(command, says string) *Ref {
+	r.ref.More = append(r.ref.More, protocol.More{Command: command, Says: says})
+	return r
+}
+
 // Show is what answers for one thing, now: fn is given a name ws found,
 // and says what the plugin has by it, or ErrNotFound for nothing. ws asks
 // for a thing it hasn't been told of (one off the board), and when what
@@ -528,6 +549,18 @@ func (p *Plugin) readRemote(ctx context.Context, in protocol.RemoteReadParams) (
 	return protocol.RemoteReadResult{Fields: fields}, nil
 }
 
+// moreProblem says which of what a kind says more of its things with
+// isn't a command the plugin declares, or "": ws would name a command
+// that isn't there.
+func (p *Plugin) moreProblem(more []protocol.More) string {
+	for _, m := range more {
+		if !slices.ContainsFunc(p.commands, func(c *Command) bool { return c.name == m.Runs() }) {
+			return fmt.Sprintf("its command %q, which says more of a thing, runs %q, and %q isn't one of the plugin's commands", m.Command, m.Runs(), m.Runs())
+		}
+	}
+	return ""
+}
+
 // refsDeclared are the refs as ws is told them, and what's wrong with
 // any of them.
 func (p *Plugin) refsDeclared() ([]protocol.Ref, []error) {
@@ -535,6 +568,10 @@ func (p *Plugin) refsDeclared() ([]protocol.Ref, []error) {
 	var errs []error
 	for _, r := range p.refs {
 		if problem := r.ref.Problem(); problem != "" {
+			errs = append(errs, fmt.Errorf("the ref %q: %s", r.ref.Kind, problem))
+			continue
+		}
+		if problem := p.moreProblem(r.ref.More); problem != "" {
 			errs = append(errs, fmt.Errorf("the ref %q: %s", r.ref.Kind, problem))
 			continue
 		}

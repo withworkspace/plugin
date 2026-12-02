@@ -155,7 +155,8 @@ Every field is optional.
                   { "block": "badge", "field": "status" }, { "block": "field", "field": "assignee" },
                   { "block": "markdown", "field": "body" } ]
       },
-      "actions": [ { "id": "move", "title": "Move to…" } ] }
+      "actions": [ { "id": "move", "title": "Move to…" } ],
+      "more": [ { "command": "show {ref}", "says": "its children, its labels, and what it's linked to" } ] }
   ],
   "actions": [ { "id": "new", "title": "New issue…", "icon": "plus", "hint": "In Jira" } ],
   "config_version": 1,
@@ -230,6 +231,12 @@ How one is drawn:
 What can be done to one:
 
 - `actions` are a kind's actions, as the plugin's own are: Find offers them for the thing the cursor's on, and ws runs one with the kind and the thing's name ([`action/run`](#actionrun-request)). ws adds its own beside them: *Start a mission about it*.
+
+What says more of one:
+
+- `more` is the plugin's own commands that say more of a thing than `ws show` does, three at most: each a `command` and what it adds (`says`), a line of at most 120 characters. `ws show RAM-123` ends with each, the thing's name in place, so whoever read it there (an agent, often) knows where the rest is: `ws jira show RAM-123  its children, its labels, and what it's linked to`.
+  - `command` is the words after the plugin's own (`ws jira`), a space between: `show {ref}`. Its first word is one of the plugin's commands, and `{ref}`, once, a word of its own, is where the name goes. Every other word is letters, digits and `._=:/-`, with a dash or two before for a flag.
+  - ws writes these as its own words, beside what the plugin says of the thing, which it marks as written elsewhere. So they're held to that: a ref whose `more` is anything else is left out, and ws names no command the plugin doesn't have now.
 
 Where one lives beyond this machine:
 

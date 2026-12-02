@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // Versions are every version of the protocol this package speaks, oldest
@@ -174,7 +175,90 @@ func (r Ref) Problem() string {
 			return "it has a remote and no title field: one in a repo is called what its " + ManifestName + " says"
 		}
 	}
+	if problem := moreProblem(r.More); problem != "" {
+		return problem
+	}
 	return ActionsProblem(r.Actions)
+}
+
+// MoreMax is how many commands a kind may say more of its things with, and
+// MoreSaysMax how long what one adds may be said in: they're lines under
+// what ws shows of a thing, not a manual.
+const (
+	MoreMax     = 3
+	MoreSaysMax = 120
+)
+
+var (
+	// A word of a More's command: a command's name, an argument, a flag.
+	// Nothing a shell reads as anything but a word.
+	moreWord = regexp.MustCompile(`^-{0,2}[A-Za-z0-9][A-Za-z0-9._=:/-]{0,59}$`)
+	// Its first: one of the plugin's commands.
+	moreRuns = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
+)
+
+// Runs is which of the plugin's commands it runs: its command's first word.
+func (m More) Runs() string {
+	first, _, _ := strings.Cut(m.Command, " ")
+	return first
+}
+
+// For is the command as it's run for the thing called name, under the
+// plugin's own word: ws jira show RAM-123.
+func (m More) For(word, name string) string {
+	words := strings.Split(m.Command, " ")
+	for i, w := range words {
+		if w == RefPlaceholder {
+			words[i] = name
+		}
+	}
+	return "ws " + word + " " + strings.Join(words, " ")
+}
+
+// moreProblem says what's wrong with what a kind says more of its things
+// with, or "". ws writes each under what it shows of a thing, as its own
+// words, to whoever's reading (an agent, often): so a command is words
+// alone, and what it adds is a line.
+func moreProblem(more []More) string {
+	if len(more) > MoreMax {
+		return fmt.Sprintf("it says more of a thing with %d commands: more than %d commands is a list nobody reads", len(more), MoreMax)
+	}
+	seen := map[string]bool{}
+	for _, m := range more {
+		words := strings.Split(m.Command, " ")
+		switch {
+		case m.Command == "":
+			return "one of what says more of a thing has no command"
+		case slices.Contains(words, ""):
+			return fmt.Sprintf("its command %q, which says more of a thing, must be words with one space between", m.Command)
+		case !moreRuns.MatchString(words[0]):
+			return fmt.Sprintf("its command %q, which says more of a thing, starts with %q: its first word is one of the plugin's commands (show %s)", m.Command, words[0], RefPlaceholder)
+		case seen[m.Command]:
+			return fmt.Sprintf("its command %q, which says more of a thing, is there twice", m.Command)
+		}
+		seen[m.Command] = true
+		names := 0
+		for _, w := range words[1:] {
+			switch {
+			case w == RefPlaceholder:
+				names++
+			case !moreWord.MatchString(w):
+				return fmt.Sprintf("its command %q, which says more of a thing, can't have its word %q: each is letters, digits and ._=:/- alone, or %s", m.Command, w, RefPlaceholder)
+			}
+		}
+		says := strings.TrimSpace(m.Says)
+		switch {
+		case names != 1:
+			return fmt.Sprintf("its command %q, which says more of a thing, must have %s where its name goes, once", m.Command, RefPlaceholder)
+		case says == "":
+			return fmt.Sprintf("its command %q says nothing of what it adds", m.Command)
+		case strings.ContainsAny(m.Says, "\n\r"):
+			return fmt.Sprintf("what its command %q adds must be a line of its own, with no line break", m.Command)
+		case utf8.RuneCountInString(says) > MoreSaysMax:
+			return fmt.Sprintf("what its command %q adds is %d characters: at most %d", m.Command, utf8.RuneCountInString(says), MoreSaysMax)
+		}
+	}
+	return ""
 }
 
 var (

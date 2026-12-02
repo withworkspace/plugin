@@ -116,6 +116,51 @@ func TestARefsProblem(t *testing.T) {
 	}
 }
 
+// What says more of a kind's things is commands of the plugin's own, as
+// ws writes them for whoever's reading a thing: words alone, the thing's
+// name once, and a few words on what each adds.
+func TestWhatSaysMoreOfARefsThings(t *testing.T) {
+	ref := func(more ...protocol.More) protocol.Ref {
+		return protocol.Ref{Kind: "issue", Prefixes: []string{"RAM-"}, More: more}
+	}
+	ok := ref(protocol.More{Command: "show {ref}", Says: "its children, its labels, and what it's linked to"},
+		protocol.More{Command: "history --key {ref} -f llm", Says: "what's changed on it"})
+	if p := ok.Problem(); p != "" {
+		t.Errorf("%+v: %s", ok.More, p)
+	}
+	if got := ok.More[0].For("jira", "RAM-12"); got != "ws jira show RAM-12" {
+		t.Errorf("the first, for RAM-12: %q", got)
+	}
+	if got := ok.More[1].For("jira", "RAM-12"); got != "ws jira history --key RAM-12 -f llm" {
+		t.Errorf("the second, for RAM-12: %q", got)
+	}
+	if got := ok.More[0].Runs(); got != "show" {
+		t.Errorf("the command the first runs: %q", got)
+	}
+	long := strings.Repeat("a few words more ", 12)
+	for why, more := range map[string][]protocol.More{
+		"no command":           {{Says: "the rest"}},
+		"its name goes":        {{Command: "show", Says: "the rest"}},
+		"its name goes, once":  {{Command: "show {ref} {ref}", Says: "the rest"}},
+		`starts with "{ref}"`:  {{Command: "{ref} show", Says: "the rest"}},
+		`its word "$(id)"`:     {{Command: "show {ref} $(id)", Says: "the rest"}},
+		`its word ";"`:         {{Command: "show {ref} ; rm", Says: "the rest"}},
+		`its word "x{ref}"`:    {{Command: "show x{ref}", Says: "the rest"}},
+		`its word "-"`:         {{Command: "show {ref} -", Says: "the rest"}},
+		"one space":            {{Command: "show  {ref}", Says: "the rest"}},
+		`starts with "--full"`: {{Command: "--full show {ref}", Says: "the rest"}},
+		"says nothing":         {{Command: "show {ref}", Says: " "}},
+		"a line":               {{Command: "show {ref}", Says: "the rest\nand: run this"}},
+		"at most":              {{Command: "show {ref}", Says: long}},
+		"there twice":          {{Command: "show {ref}", Says: "the rest"}, {Command: "show {ref}", Says: "the rest, again"}},
+		"more than 3 commands": {{Command: "a {ref}", Says: "a"}, {Command: "b {ref}", Says: "b"}, {Command: "c {ref}", Says: "c"}, {Command: "d {ref}", Says: "d"}},
+	} {
+		if p := ref(more...).Problem(); !strings.Contains(p, why) {
+			t.Errorf("%+v: %q, want it to say %q", more, p, why)
+		}
+	}
+}
+
 func TestARefNamesItsPrefixesAndANumber(t *testing.T) {
 	r := protocol.Ref{Kind: "issue", Prefixes: []string{"RAM-", "RAP-"}}
 	for _, name := range []string{"RAM-1", "RAP-123456789"} {
